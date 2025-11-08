@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PokeIdle</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 튜토리얼 오버레이 -->
+    <div id="tutorial-overlay">
+        <!-- 시작 화면 -->
+        <div id="start-screen" class="tutorial-screen active">
+            <button id="new-game-btn">새로운 모험을 시작한다</button>
+            <button id="continue-game-menu-btn">모험을 계속한다</button>
+        </div>
+
+        <!-- 모험 계속하기 메뉴 화면 -->
+        <div id="continue-menu-screen" class="tutorial-screen">
+            <button id="load-local-data-btn">로컬 데이터를 불러오기</button>
+            <button id="load-external-data-menu-btn">외부 저장 데이터를 불러오기</button>
+            <button id="back-to-start-btn">뒤로가기</button>
+        </div>
+
+        <!-- 외부 저장 데이터 불러오기 화면 -->
+        <div id="external-load-screen" class="tutorial-screen">
+            <button id="load-from-file-btn">텍스트 파일로 불러오기</button>
+            <input type="file" id="file-input" accept=".txt" style="display: none;">
+            <button id="load-by-pasting-btn">붙여넣기 해서 불러오기</button>
+            <div id="paste-load-section" style="display: none;">
+                <textarea id="paste-data-textarea" placeholder="여기에 저장 데이터를 붙여넣으세요..."></textarea>
+                <button id="confirm-paste-load-btn">불러오기</button>
+            </div>
+            <button id="back-to-continue-menu-btn">뒤로가기</button>
+        </div>
+
+        <!-- 대화 화면 -->
+        <div id="dialogue-screen" class="tutorial-screen">
+            <img id="tutorial-pokemon-sprite" src="assets/pokemon/pkm_0258_sprite_front.png" alt="포켓몬" style="width: 100px; height: auto;">
+            <img id="character-sprite" src="assets/trainer/Tr_DrOak_tuto_pixel.png" alt="오박사" style="width: 200px; height: auto;">
+            <div id="dialogue-box">
+                <p id="dialogue-text"></p>
+                <button id="next-dialogue-btn">다음</button>
+            </div>
+        </div>
+
+        <!-- 포켓몬 선택 화면 -->
+        <div id="starter-selection-screen" class="tutorial-screen">
+            <div id="starter-selection-grid">
+                <!-- стартер 포켓몬 카드가 여기에 동적으로 추가됩니다. -->
+            </div>
+        </div>
+    </div>
+
+    <div id="game-container" style="display: none;">
+        <header id="player-info">
+            <span id="money-display"></span>
+        </header>
+        <main id="main-content">
+            <!-- 각 탭에 해당하는 화면들이 여기에 위치합니다. 'view' 클래스를 가지며, script.js에 의해 'active' 클래스가 추가된 화면만 표시됩니다. -->
+            <!-- 마을 탭 -->
+            <div id="town-view" class="view">
+                <div id="town-tab-selector" class="sub-nav-buttons">
+                    <button class="sub-nav-btn active" data-subview="town-sub-view" id="town-tab-town-btn">마을</button>
+                    <button class="sub-nav-btn" data-subview="fly-sub-view" id="fly-tab-btn" disabled>공중날기 [잠금]</button>
+                </div>
+
+                <!-- 마을 하위 뷰 -->
+                <div id="town-sub-view" class="sub-view active">
+                    <div class="facility-list">
+                        <button id="pokemon-center-btn">포켓몬센터</button>
+                        <button id="friendly-shop-btn">프렌들리숍</button>
+                    </div>
+                </div>
+
+                <!-- 공중날기 하위 뷰 -->
+                <div id="fly-sub-view" class="sub-view">
+                    <h2>공중날기</h2>
+                    <div id="fly-locations-grid">
+                        <!-- 해금된 마을들이 여기에 동적으로 추가됩니다. -->
+                    </div>
+                </div>
+            </div>
+            <!-- 포켓몬 탭 -->
+            <div id="pokemon-view" class="view">
+                <div id="pokemon-tab-selector">
+                    <button class="sub-nav-btn active" data-subview="my-pokemon-container">내 포켓몬</button>
+                    <button class="sub-nav-btn" data-subview="pokedex-container">포켓몬 도감</button>
+                </div>
+
+                <!-- 내 포켓몬 하위 뷰 -->
+                <div id="my-pokemon-container" class="sub-view active">
+                    <h2>내 포켓몬</h2>
+                    <div id="my-pokemon-grid">
+                        <!-- 내 포켓몬 아이콘이 여기에 동적으로 추가됩니다. -->
+                    </div>
+                </div>
+
+                <!-- 포켓몬 도감 하위 뷰 -->
+                <div id="pokedex-container" class="sub-view">
+                    <h2>포켓몬 도감</h2>
+                    <div id="pokedex-grid">
+                        <!-- 도감 정보가 여기에 동적으로 추가됩니다. -->
+                    </div>
+                </div>
+            </div>
+            <!-- 모험 탭 -->
+            <div id="adventure-view" class="view">
+                <h1>모험 지역</h1>
+                <div id="area-list">
+                    <!-- 모험 지역이 여기에 동적으로 추가됩니다. -->
+                </div>
+            </div>
+            <!-- 설정 탭 -->
+            <div id="bag-view" class="view">
+                <div id="bag-tab-selector" class="sub-nav-buttons">
+                    <button class="sub-nav-btn active" data-subview="report-sub-view">리포트</button>
+                    <button class="sub-nav-btn" data-subview="trainer-sub-view">트레이너</button>
+                    <button class="sub-nav-btn" data-subview="item-sub-view">아이템</button>
+                    <button class="sub-nav-btn" data-subview="settings-sub-view">설정</button>
+                </div>
+
+                <!-- 리포트 (저장/불러오기) 하위 뷰 -->
+                <div id="report-sub-view" class="sub-view active">
+                    <h2>리포트</h2>
+                    <div class="settings-section">
+                        <h3>리포트를 쓴다 (저장)</h3>
+                        <button id="save-to-local-data-btn">로컬 데이터에 저장</button>
+                        <button id="save-to-file-btn">텍스트 파일로 내보내기</button>
+                        <button id="copy-to-clipboard-btn">클립보드에 복사</button>
+                    </div>
+                    <div class="settings-section">
+                        <h3>리포트를 불러온다 (불러오기)</h3>
+                        <button id="load-from-file-btn-report">텍스트 파일로 불러오기</button>
+                        <input type="file" id="file-input-report" accept=".txt" style="display: none;">
+                        <button id="load-by-pasting-btn-report">붙여넣기 해서 불러오기</button>
+                        <div id="paste-load-section-report" style="display: none;">
+                            <textarea id="paste-data-textarea-report" placeholder="여기에 저장 데이터를 붙여넣으세요..."></textarea>
+                            <button id="confirm-paste-load-btn-report">불러오기</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 트레이너 하위 뷰 -->
+                <div id="trainer-sub-view" class="sub-view">
+                    <h2>트레이너</h2>
+                    <img id="trainer-sprite" src="" alt="트레이너" style="width: 130px; height: auto;">
+                    <p>이름: <input type="text" id="trainer-name-input" value="레드"></p>
+                    <button id="save-trainer-name-btn">이름 변경</button>
+                    <p>성별:
+                        <label><input type="radio" name="trainer-gender" value="남" id="trainer-gender-male"> 소년</label>
+                        <label><input type="radio" name="trainer-gender" value="여" id="trainer-gender-female"> 소녀</label>
+                    </p>
+                    <p>플레이 시간: <span id="play-time">0시간 0분</span></p>
+                    <p>게임 진행도: <span id="game-progress">0%</span></p>
+                </div>
+
+                <!-- 아이템 하위 뷰 -->
+                <div id="item-sub-view" class="sub-view">
+                    <h2>아이템</h2>
+                    <div id="inventory-grid">
+                        <!-- 아이템 목록이 여기에 동적으로 추가됩니다. -->
+                    </div>
+                </div>
+
+                <!-- 설정 하위 뷰 -->
+                <div id="settings-sub-view" class="sub-view">
+                    <h2>설정</h2>
+                    <div class="settings-section">
+                        <h3>게임 설정</h3>
+                        <ul>
+                            <li>배경음 (BGM): <input type="range" min="0" max="100" value="50"></li>
+                            <li>효과음 (SFX): <input type="range" min="0" max="100" value="70"></li>
+                            <li>전투 속도:
+                                <select>
+                                    <option value="1">x1</option>
+                                    <option value="2" selected>x2</option>
+                                    <option value="4">x4</option>
+                                </select>
+                            </li>
+                            <li>언어:
+                                <select>
+                                    <option value="ko" selected>한국어</option>
+                                    <option value="en">English</option>
+                                </select>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 포켓몬 선택 모달 -->
+        <div id="pokemon-selection-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="close-btn">&times;</span>
+                    <h2>모험에 보낼 포켓몬을 선택하세요</h2>
+                </div>
+                <div class="modal-body" id="pokemon-selection-grid">
+                    <!-- 포켓몬 선택 목록이 여기에 채워집니다. -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 포켓몬 상세 정보 모달 -->
+        <div id="pokemon-detail-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="close-btn">&times;</span>
+                    <h2 id="pokemon-detail-name"></h2>
+                </div>
+                <div class="modal-body" id="pokemon-detail-body">
+                    <!-- 포켓몬 상세 정보가 여기에 채워집니다. -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 모험 화면 -->
+        <div id="adventure-screen" class="modal"> <!-- Initially hidden like a modal -->
+            <div id="progress-screen">
+                <div id="adv-my-pokemon">
+                    <!-- 내 포켓몬 정보 (JS로 렌더링) -->
+                </div>
+                <div id="adv-opponent">
+                    <!-- 상대 포켓몬 정보 (JS로 렌더링) -->
+                </div>
+            </div>
+            <div id="log-screen">
+                <div id="log-output">
+                    <!-- 전투/모험 로그 (JS로 렌더링) -->
+                </div>
+                <div id="log-footer">
+                    <button id="modal-return-btn">돌아와!</button>
+                    <button id="modal-close-btn">닫기</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 하단 내비게이션 탭. 각 버튼은 data-view 속성을 통해 어떤 화면을 보여줄지 지정합니다. -->
+        <nav id="bottom-nav">
+            <button class="nav-btn" data-view="town-view">마을</button>
+            <button class="nav-btn" data-view="pokemon-view">포켓몬</button>
+            <button class="nav-btn" data-view="adventure-view">모험</button>
+            <button class="nav-btn" data-view="bag-view">가방</button>
+        </nav>
+    </div>
+
+    <!-- 게임 데이터(포켓몬, 아이템 등)를 정의하는 스크립트 -->
+    <script src="pokemon_data.js"></script>
+    <!-- 게임의 지역 데이터를 정의하는 스크립트 -->
+    <script type="module" src="game_data.js"></script>
+    <!-- 게임의 주요 로직을 담당하는 스크립트 -->
+    <script type="module" src="script.js"></script>
+    <audio id="low-hp-alarm" src="https://www.soundjay.com/misc/sounds/alarm-clock-1.mp3" preload="auto"></audio>
+</body>
+</html>
