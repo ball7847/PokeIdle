@@ -1,5 +1,8 @@
 // Import game data
 import { adventureAreasData } from './game_data.js';
+import { initializeAdventure } from './adventure.js';
+
+const VERSION = '0.0.1'; // 현재 게임 버전
 
 document.addEventListener('DOMContentLoaded', () => {
     console.log('DOMContentLoaded fired.');
@@ -33,21 +36,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadByPastingBtn = document.getElementById('load-by-pasting-btn');
     const pasteLoadSection = document.getElementById('paste-load-section');
     const pasteDataTextarea = document.getElementById('paste-data-textarea');
-    const confirmPasteLoadBtn = document.getElementById('confirm-paste-load-btn');
-    const backToContinueMenuBtn = document.getElementById('back-to-continue-menu-btn');
-
-    // Bag tab elements
-    const bagSubNavButtons = document.querySelectorAll('#bag-tab-selector .sub-nav-btn');
-    const reportSubView = document.getElementById('report-sub-view');
-    const trainerSubView = document.getElementById('trainer-sub-view');
-    const itemSubView = document.getElementById('item-sub-view');
-    const settingsSubView = document.getElementById('settings-sub-view');
-
-    // Report sub-view elements
-    const saveToLocalDataBtn = document.getElementById('save-to-local-data-btn');
-    const saveToFileBtn = document.getElementById('save-to-file-btn');
-    const copyToClipboardBtn = document.getElementById('copy-to-clipboard-btn');
-    const loadFromFileBtnReport = document.getElementById('load-from-file-btn-report');
+        const confirmPasteLoadBtn = document.getElementById('confirm-paste-load-btn');
+        const backToContinueMenuBtn = document.getElementById('back-to-continue-menu-btn');
+    
+        // Bag tab elements
+        const bagSubNavButtons = document.querySelectorAll('#bag-tab-selector .sub-nav-btn');
+        const reportSubView = document.getElementById('report-sub-view');
+        const trainerSubView = document.getElementById('trainer-sub-view');
+        const itemSubView = document.getElementById('item-sub-view');
+        const settingsSubView = document.getElementById('settings-sub-view');
+        const versionDisplay = document.getElementById('version-display'); // 버전 표시를 위한 DOM 요소
+    
+        // Report sub-view elements
+        const saveToLocalDataBtn = document.getElementById('save-to-local-data-btn');
+        const saveToFileBtn = document.getElementById('save-to-file-btn');
+        const copyToClipboardBtn = document.getElementById('copy-to-clipboard-btn');    const loadFromFileBtnReport = document.getElementById('load-from-file-btn-report');
     const fileInputReport = document.getElementById('file-input-report');
     const loadByPastingBtnReport = document.getElementById('load-by-pasting-btn-report');
     const pasteLoadSectionReport = document.getElementById('paste-load-section-report');
@@ -144,6 +147,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- 능력치 계산 함수 ---
+    function getExpToNextLevel(level, expGroup) {
+        let requiredExp = 0;
+        const n = level; // 현재 레벨
+
+        if (expGroup === '빠름') {
+            requiredExp = (4 * Math.pow(n, 3)) / 5;
+        } else if (expGroup === '중간') {
+            requiredExp = (6 / 5) * Math.pow(n, 3) - 15 * Math.pow(n, 2) + 100 * n - 140;
+        } else if (expGroup === '느림') {
+            requiredExp = (5 * Math.pow(n, 3)) / 4;
+        } else {
+            // 기본값 또는 오류 처리
+            requiredExp = Math.floor(0.8 * (level * level * level)); // 이전 기본 공식
+        }
+        return Math.floor(requiredExp);
+    }
+
     function calculateStat(baseStat, individualValue, level, natureMultiplier = 1) {
         // [{(종족값*2)+개체값}*(레벨/100)+5]*성격보정
         return Math.floor((Math.floor(((baseStat * 2) + individualValue) * level / 100) + 5) * natureMultiplier);
@@ -183,10 +203,23 @@ document.addEventListener('DOMContentLoaded', () => {
             pokemon.nature = getRandomNature();
         }
 
+        // 성별 초기화 (없으면 생성)
+        if (!pokemon.gender) {
+            pokemon.gender = Math.random() < 0.5 ? 'male' : 'female';
+        }
+
         // 상태이상 초기화 (없으면 생성)
         if (pokemon.statusCondition === undefined) {
             pokemon.statusCondition = null;
         }
+
+        // 경험치 초기화 (없으면 생성)
+        if (pokemon.currentExp === undefined) {
+            pokemon.currentExp = 0;
+        }
+        // 다음 레벨까지 필요한 경험치 계산 (포켓몬의 경험치 그룹을 전달)
+        pokemon.expToNextLevel = getExpToNextLevel(level + 1, pokemonData.expGroup);
+
 
         const natureInfo = natureEffects[pokemon.nature];
         const multipliers = {
@@ -218,21 +251,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 초기 게임 상태
     let state = {
-        player: {
-            name: '심향', // Default trainer name
-            gender: '남', // Default trainer gender
-            money: 0,
-            pokemon: [],
-            inventory: [],
-            pokedex: {}
+        player: { 
+            name: '트레이너1', 
+            gender: '남', 
+            money: 0, 
+            pokemon: [], 
+            inventory: [], 
+            pokedex: {},
+            currentLocationId: 'pallet-town' // 플레이어 현재 위치 추가
         },
-        adventure: {
-            areas: JSON.parse(JSON.stringify(adventureAreasData)), // Deep copy
-            progressIntervals: {}
-        }
+        adventure: { areas: JSON.parse(JSON.stringify(adventureAreasData)), progressIntervals: {} }
     };
 
+    // adventure.js 모듈의 인스턴스를 저장할 변수입니다.
+    let adventureModule;
+
     // --- 튜토리얼 로직 ---
+    // 튜토리얼에서 사용될 대화 내용입니다.
     const dialogues = {
         intro: [
             "포켓몬 세계에 온 것을 환영한다. 내 이름은 오박사. 모두가 포켓몬 박사라고 부르지!",
@@ -247,8 +282,8 @@ document.addEventListener('DOMContentLoaded', () => {
             "꿈과 모험과! 포켓몬스터의 세계로! 레츠 고-!"
         ]
     };
-    let currentDialogue = [];
-    let dialogueIndex = 0;
+    let currentDialogue = []; // 현재 진행중인 대화 배열
+    let dialogueIndex = 0; // 현재 대화의 인덱스
 
     function showTutorialScreen(screenId) {
         tutorialScreens.forEach(screen => screen.classList.remove('active'));
@@ -294,12 +329,13 @@ document.addEventListener('DOMContentLoaded', () => {
         // 새로운 게임 시작 시 상태 초기화
         state = {
             player: {
-                name: '심향', // Default trainer name for new game
+                name: '트레이너', // Default trainer name for new game
                 gender: '남', // Default trainer gender for new game
                 money: 1000,
                 pokemon: [],
                 inventory: [ { itemId: 1, quantity: 5 }, { itemId: 2, quantity: 10 } ],
-                pokedex: {}
+                pokedex: {},
+                currentLocationId: 'pallet-town' // 시작 위치를 태초마을로 설정
             },
             adventure: {
                 areas: JSON.parse(JSON.stringify(adventureAreasData)), // Deep copy
@@ -312,6 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
             id: pokemonId, 
             level: level, 
             status: 'idle',
+            gender: 'male', // 튜토리얼 포켓몬은 수컷으로 고정
             individualValues: { // All IVs set to 31
                 hp: 31,
                 attack: 31,
@@ -462,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 tutorialOverlay.style.display = 'none';
                 gameContainer.style.display = 'flex';
                 updateFlyTabState(); // Update Fly tab state after loading game
-                updateTownTabName(); // Update Town tab name after loading game
+                renderCurrentTown(); // 현재 마을 이름으로 탭 업데이트
                 renderFlyLocations(); // Render fly locations after loading game
                 initializeGame();
             } else {
@@ -510,6 +547,15 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
             inventoryGrid.appendChild(itemElement);
         });
+    }
+
+    /**
+     * 설정 탭의 내용을 렌더링합니다.
+     */
+    function renderSettings() {
+        if (versionDisplay) {
+            versionDisplay.textContent = `버전: ${VERSION}`;
+        }
     }
 
     // Report sub-view event listeners
@@ -562,14 +608,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- 메인 게임 로직 ---
     function initializeGame() {
-        Object.keys(state.adventure.progressIntervals).forEach(stopAdventure);
+        // adventure.js 모듈을 초기화하고, 게임의 핵심 요소들을 전달합니다.
+        adventureModule = initializeAdventure({
+            state,
+            domElements: {
+                areaList,
+                pokemonSelectionModal,
+                pokemonSelectionGrid,
+                closePokemonSelectionModalBtn,
+                adventureScreen,
+                advMyPokemon,
+                advOpponent,
+                logOutput,
+                advReturnBtn,
+                advCloseBtn
+            },
+            helpers: {
+                renderMyPokemonGrid,
+                updateMoneyDisplay,
+                calculateAllStats,
+                updateFlyTabState,
+                renderCurrentTown, // updateTownTabName 대신 renderCurrentTown 전달
+                renderFlyLocations
+            },
+            allPokemonData,
+            allItems
+        });
+
+        Object.keys(state.adventure.progressIntervals).forEach(areaId => adventureModule.stopAdventure(areaId));
         updateMoneyDisplay();
         renderMyPokemonGrid();
         renderPokedexGrid();
-        renderAreas();
-        updateFlyTabState(); // Call to set initial state of Fly tab
-        updateTownTabName(); // Call to set initial state of Town tab name
-        renderFlyLocations(); // Render fly locations
+        adventureModule.renderAreas();
+        updateFlyTabState(); 
+        renderCurrentTown(); // Call to set initial state of Town tab
+        renderFlyLocations(); 
         switchView('town-view');
     }
 
@@ -591,12 +664,138 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (viewId === 'bag-view') {
             switchBagSubView('report-sub-view'); // Default to Report sub-view
         } else if (viewId === 'town-view') {
+            renderCurrentTown(); // 마을 탭으로 전환 시 항상 현재 마을 UI 렌더링
             switchTownSubView('town-sub-view'); // Default to Town sub-view
         }
     }
     navButtons.forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
 
     // --- 마을 탭 ---
+    /**
+     * 현재 플레이어 위치를 기반으로 마을 탭의 UI를 동적으로 렌더링합니다.
+     */
+    function renderCurrentTown() {
+        const currentTown = state.adventure.areas.find(area => area.id === state.player.currentLocationId);
+        if (!currentTown || currentTown.type !== 'town') {
+            console.error('현재 위치가 유효한 마을이 아닙니다:', state.player.currentLocationId);
+            return;
+        }
+
+        // 1. 마을 탭 이름 업데이트
+        townTabTownBtn.textContent = currentTown.name;
+
+        // 2. 기존 시설 목록을 삭제하고 새로운 목록을 생성
+        townSubView.innerHTML = ''; // 하위 뷰를 깨끗하게 비웁니다.
+        const facilityList = document.createElement('div');
+        facilityList.className = 'facility-list';
+
+        // 3. 현재 마을의 시설 버튼을 생성하여 목록에 추가
+        if (currentTown.facilities && currentTown.facilities.length > 0) {
+            currentTown.facilities.forEach(facility => {
+                const button = document.createElement('button');
+                button.id = facility.id;
+                button.className = 'town-btn'; // CSS 적용을 위해 클래스 이름 사용
+                
+                // 'my-house' 시설의 이름을 플레이어 이름에 따라 동적으로 변경
+                if (facility.id === 'my-house') {
+                    button.textContent = `${state.player.name}의 집`;
+                } else {
+                    button.textContent = facility.name;
+                }
+                
+                button.dataset.facilityId = facility.id; // 어떤 시설인지 식별하기 위한 데이터 속성
+                facilityList.appendChild(button);
+            });
+        } else {
+            facilityList.innerHTML = '<p>이 마을에는 특별한 시설이 없습니다.</p>';
+        }
+        
+        // 4. 완성된 시설 목록을 하위 뷰에 추가
+        townSubView.appendChild(facilityList);
+    }
+
+    // 마을 시설 버튼에 대한 이벤트 위임 처리
+    townSubView.addEventListener('click', (e) => {
+        if (e.target.classList.contains('town-btn')) {
+            const facilityId = e.target.dataset.facilityId;
+            
+            // 포켓몬 회복 기능 (포켓몬센터, 우리 집 등)
+            if (facilityId === 'pokemon-center' || facilityId === 'my-house') {
+                let healedCount = 0;
+                state.player.pokemon.forEach(p => {
+                    if (p.status !== 'adventuring' && (p.currentHp < p.maxHp || p.statusCondition !== null)) {
+                        p.currentHp = p.maxHp;
+                        p.status = 'idle';
+                        p.statusCondition = null;
+                        healedCount++;
+                    }
+                });
+                if (healedCount > 0) {
+                    alert(`${healedCount}마리의 포켓몬이 완전히 회복되었습니다!`);
+                    renderMyPokemonGrid();
+                } else {
+                    alert('회복할 포켓몬이 없습니다.');
+                }
+            } 
+            // 기타 시설에 대한 임시 처리
+            else if (facilityId === 'friendly-shop' || facilityId === 'oak-lab') {
+                alert(`${e.target.textContent}은(는) 현재 준비 중입니다.`);
+            }
+            // 체육관 로직
+            else if (facilityId.endsWith('-gym')) {
+                startGymBattle(facilityId);
+            }
+        }
+    });
+
+    /**
+     * 체육관 배틀을 시작하고 결과를 처리하는 함수
+     * @param {string} facilityId - 도전할 체육관의 ID
+     */
+    function startGymBattle(facilityId) {
+        const currentTown = state.adventure.areas.find(area => area.id === state.player.currentLocationId);
+        const gym = currentTown.facilities.find(f => f.id === facilityId);
+
+        if (!gym) return;
+
+        if (gym.defeated) {
+            alert(`이미 ${gym.leader.name} 관장에게 승리했습니다.`);
+            return;
+        }
+
+        // (단순화된 전투 로직) 플레이어의 가장 강한 포켓몬과 관장의 포켓몬들을 비교
+        const playerPokemon = state.player.pokemon.reduce((max, p) => (p.level > max.level ? p : max), state.player.pokemon[0]);
+        
+        // 체육관 관장의 모든 포켓몬이 플레이어 포켓몬보다 레벨이 낮으면 승리 (임시 로직)
+        const isWin = gym.leader.pokemon.every(p => playerPokemon.level > p.level);
+
+        if (isWin) {
+            // --- 승리 ---
+            gym.defeated = true;
+            state.player.money += gym.leader.reward;
+            // (나중에 추가) state.player.badges.push(gym.leader.badge);
+
+            let logMsg = `${gym.leader.name} 관장에게 승리했다! 보상으로 ${gym.leader.reward}원을 받았다!`;
+
+            // 지역 해금
+            if (gym.unlocks && gym.unlocks.area) {
+                const unlockedArea = state.adventure.areas.find(a => a.id === gym.unlocks.area);
+                if (unlockedArea && !unlockedArea.unlocked) {
+                    unlockedArea.unlocked = true;
+                    logMsg += `
+새로운 지역: ${unlockedArea.name}(이)가 잠금 해제되었습니다!`;
+                    adventureModule.renderAreas(); // 모험 탭 UI 업데이트
+                }
+            }
+            alert(logMsg);
+            updateMoneyDisplay();
+
+        } else {
+            // --- 패배 ---
+            alert(`${gym.leader.name} 관장과의 배틀에서 패배했다... 더 강해져서 돌아오자.`);
+        }
+    }
+
     // 마을 탭 하위 내비게이션
     function switchTownSubView(subviewId) {
         const townSubViews = [townSubView, flySubView];
@@ -606,35 +805,12 @@ document.addEventListener('DOMContentLoaded', () => {
             button.classList.remove('active');
             if (button.dataset.subview === subviewId) button.classList.add('active');
         });
-        // Render content for active sub-view
-        if (subviewId === 'fly-sub-view') {
-            // renderFlyLocations(); // Will implement later if needed
-        }
     }
 
     townSubNavButtons.forEach(button => {
         button.addEventListener('click', () => {
             switchTownSubView(button.dataset.subview);
         });
-    });
-
-    pokemonCenterBtn.addEventListener('click', () => {
-        let healedCount = 0;
-        state.player.pokemon.forEach(p => {
-            // Only heal if the pokemon is NOT adventuring
-            if (p.status !== 'adventuring' && (p.currentHp < p.maxHp || p.statusCondition !== null)) {
-                p.currentHp = p.maxHp;
-                p.status = 'idle'; // Ensure primary status is idle
-                p.statusCondition = null; // Clear any status condition
-                healedCount++;
-            }
-        });
-        if (healedCount > 0) {
-            alert(`${healedCount}마리의 포켓몬이 완전히 회복되었습니다!`);
-            renderMyPokemonGrid();
-        } else {
-            alert('회복할 포켓몬이 없습니다.');
-        }
     });
 
     // --- 포켓몬 탭 ---
@@ -663,6 +839,8 @@ document.addEventListener('DOMContentLoaded', () => {
             renderTrainerInfo();
         } else if (subviewId === 'item-sub-view') {
             renderInventory();
+        } else if (subviewId === 'settings-sub-view') {
+            renderSettings(); // 설정 탭 활성화 시 버전 정보 렌더링
         }
     }
 
@@ -735,7 +913,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const pokemon = state.player.pokemon.find(p => p.id == pokemonId);
         const pokemonData = allPokemonData[pokemonId];
         if (!pokemon && !isPokedex) return;
-        pokemonDetailName.textContent = `${pokemon.nature} ${pokemonData.name}`;
+        // 포켓몬 이름과 성별 기호를 함께 표시 (괄호 안에)
+        const genderSymbol = pokemon ? (pokemon.gender === 'male' ? '♂' : '♀') : '';
+        pokemonDetailName.textContent = `${pokemon.nature} ${pokemonData.name}${genderSymbol ? ` (${genderSymbol})` : ''}`;
         let bodyContent = `<img src="${pokemonData.img}" alt="${pokemonData.name}">`;
         if (pokemon) {
             let displayStatusText = getDisplayStatus(pokemon.status);
@@ -744,13 +924,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             bodyContent += `
-                <p><strong>레벨:</strong> ${pokemon.level}</p>
+                <p><strong>레벨:</strong> ${pokemon.level} &nbsp;&nbsp;&nbsp; <strong>경험치:</strong> ${pokemon.currentExp} / ${pokemon.expToNextLevel}</p>
                 <p><strong>타입:</strong> ${pokemonData.type}</p>
                 <p><strong>체력:</strong> ${pokemon.currentHp} / ${pokemon.maxHp}</p>
-                <p><strong>공격:</strong> ${pokemon.attack}</p>
-                <p><strong>방어:</strong> ${pokemon.defense}</p>
-                <p><strong>특수공격:</strong> ${pokemon.specialAttack}</p>
-                <p><strong>특수방어:</strong> ${pokemon.specialDefense}</p>
+                <p><strong>공격:</strong> ${pokemon.attack} &nbsp;&nbsp;&nbsp; <strong>방어:</strong> ${pokemon.defense}</p>
+                <p><strong>특수공격:</strong> ${pokemon.specialAttack} &nbsp;&nbsp;&nbsp; <strong>특수방어:</strong> ${pokemon.specialDefense}</p>
                 <p><strong>스피드:</strong> ${pokemon.speed}</p>
                 <p><strong>상태:</strong> ${displayStatusText}</p>
             `;
@@ -762,295 +940,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     closePokemonDetailModalBtn.addEventListener('click', () => pokemonDetailModal.style.display = 'none');
 
-    // --- 모험 로직 ---
-    function renderAreas() {
-        areaList.innerHTML = '';
-        state.adventure.areas.forEach(area => {
-            if (!area.unlocked || area.type !== 'route') return; // Only render unlocked routes
-            const areaCard = document.createElement('div');
-            areaCard.className = 'area-card';
-            areaCard.dataset.areaId = area.id;
-            let statusText = '';
-            const adventuringPokemon = area.adventuringPokemonId ? state.player.pokemon.find(p => p.id === area.adventuringPokemonId) : null;
-            if (adventuringPokemon) {
-                const pokemonData = allPokemonData[adventuringPokemon.id];
-                areaCard.classList.add('adventuring');
-                statusText = `${pokemonData.name} 모험 중...`;
-            } else {
-                statusText = `포켓몬을 보낼 수 있습니다.`;
-            }
-            areaCard.innerHTML = `<h3>${area.name}</h3><p>${statusText}</p>`;
-            areaList.appendChild(areaCard);
-        });
-    }
-
-    areaList.addEventListener('click', (e) => {
-        const areaCard = e.target.closest('.area-card');
-        if (!areaCard) return;
-        const areaId = areaCard.dataset.areaId;
-        const area = state.adventure.areas.find(a => a.id === areaId);
-        if (area.adventuringPokemonId) {
-            showAdventureScreen(areaId); // No timestamp needed
-        } else {
-            showPokemonSelectionModal(areaId);
-        }
-    });
-
-    function showPokemonSelectionModal(areaId) {
-        pokemonSelectionGrid.innerHTML = '';
-        state.player.pokemon.forEach(p => {
-            const pokemonData = allPokemonData[p.id];
-            const card = document.createElement('div');
-            card.className = 'selection-card';
-            card.dataset.pokemonId = p.id;
-            let statusText = `Lv.${p.level} | HP: ${p.currentHp}/${p.maxHp}`;
-            if (p.status !== 'idle' || p.currentHp === 0) {
-                card.classList.add('unavailable');
-                statusText = p.status === 'adventuring' ? '모험 중' : '기절';
-            }
-            card.innerHTML = `<img src="${pokemonData.img}" alt="${pokemonData.name}"><p>${pokemonData.name}</p><p class="selection-status">${statusText}</p>`;
-            if (!card.classList.contains('unavailable')) {
-                card.addEventListener('click', () => {
-                    deployPokemon(p.id, areaId);
-                    pokemonSelectionModal.style.display = 'none';
-                });
-            }
-            pokemonSelectionGrid.appendChild(card);
-        });
-        pokemonSelectionModal.style.display = 'flex';
-    }
-    closePokemonSelectionModalBtn.addEventListener('click', () => pokemonSelectionModal.style.display = 'none');
-
-    function deployPokemon(pokemonId, areaId) {
-        const pokemon = state.player.pokemon.find(p => p.id === pokemonId);
-        const area = state.adventure.areas.find(a => a.id === areaId);
-        if (!pokemon || !area || pokemon.status !== 'idle' || area.adventuringPokemonId) return;
-        pokemon.status = 'adventuring';
-        area.adventuringPokemonId = pokemonId;
-        area.adventureState = 'road';
-        const pokemonData = allPokemonData[pokemon.id];
-        addLogMessage(`${area.name}으로 모험을 출발합니다.`, area);
-        addLogMessage(`${state.player.name}: 가랏! ${pokemonData.name}!`, area);
-        startAdventure(area.id);
-        renderAreas();
-        renderMyPokemonGrid();
-    }
-
-    function startAdventure(areaId) {
-        const area = state.adventure.areas.find(a => a.id === areaId);
-        if (!area) return;
-        state.adventure.progressIntervals[areaId] = setInterval(() => handleAdventureEvent(areaId), 3000);
-    }
-
-    function handleAdventureEvent(areaId) {
-        const area = state.adventure.areas.find(a => a.id === areaId);
-        if (!area || !area.adventuringPokemonId) {
-            stopAdventure(areaId);
-            return;
-        }
-        const rand = Math.random();
-        if (area.adventureState === 'road') {
-            if (rand < 0.4) setAdventureState(area, 'bush');
-            else if (rand < 0.7) addLogMessage('계속해서 길을 걷습니다...', area);
-            else if (rand < 0.9) startBattle(area, 'trainer');
-            else findItem(area);
-        } else if (area.adventureState === 'bush') {
-            if (rand < 0.5) startBattle(area, 'wild');
-            else if (rand < 0.7) startBattle(area, 'trainer');
-            else if (rand < 0.9) setAdventureState(area, 'road');
-            else findItem(area);
-        }
-        renderAdventureScreen(area);
-    }
-    
-    function setAdventureState(area, newState) {
-        area.adventureState = newState;
-        addLogMessage(newState === 'bush' ? '수풀 속으로 들어갔습니다.' : '다시 길로 나왔습니다.', area);
-    }
-
-    function findItem(area) {
-        const itemIds = Object.keys(allItems);
-        const randomItemId = itemIds[Math.floor(Math.random() * itemIds.length)];
-        const itemData = allItems[randomItemId];
-        let playerItem = state.player.inventory.find(i => i.itemId == randomItemId);
-        if (playerItem) playerItem.quantity++;
-        else state.player.inventory.push({itemId: randomItemId, quantity: 1});
-        addLogMessage(`${itemData.name} 아이템을 주웠습니다!`, area);
-    }
-
-    function startBattle(area, opponentType) {
-        const pokemon = state.player.pokemon.find(p => p.id === area.adventuringPokemonId);
-        const opponentId = opponentType === 'trainer' ? 2 : 6; // Example opponent
-        // Opponent's stats should also be calculated using the new system
-        const opponentPokemon = { id: opponentId, level: pokemon.level }; // Assume opponent is same level
-        calculateAllStats(opponentPokemon); // Calculate opponent's stats
-        area.opponent = { ...opponentPokemon, currentHp: opponentPokemon.maxHp }; // Set current HP to max
-        
-        addLogMessage(`${area.opponent.name}(와)의 전투 시작!`, area);
-        renderAdventureScreen(area);
-
-        setTimeout(() => {
-            const isWin = Math.random() > 0.4;
-            if (isWin) {
-                const earnedMoney = (opponentType === 'trainer' ? 50 : 10) * pokemon.level;
-                state.player.money += earnedMoney;
-                let logMsg = `전투 승리! ${earnedMoney}원을 얻었다!`;
-                if (opponentType === 'trainer') {
-                    area.trainersDefeated++;
-                    logMsg += ` (다음 지역까지의 진행도: ${area.trainersDefeated}/${area.trainersToDefeat})`;
-                    if (area.trainersDefeated >= area.trainersToDefeat) {
-                        logMsg += `
-${area.name}의 모든 트레이너를 이겼습니다!`;
-                        if (area.unlocks && typeof area.unlocks === 'object') { // Check if unlocks is an object
-                            const unlockedTown = state.adventure.areas.find(a => a.id === area.unlocks.town);
-                            const unlockedArea = state.adventure.areas.find(a => a.id === area.unlocks.area);
-
-                            if (unlockedTown && !unlockedTown.unlocked) {
-                                unlockedTown.unlocked = true;
-                                logMsg += `
-새로운 마을: ${unlockedTown.name}(이)가 잠금 해제되었습니다!`;
-                            }
-                            if (unlockedArea && !unlockedArea.unlocked) {
-                                unlockedArea.unlocked = true;
-                                logMsg += `
-새로운 지역: ${unlockedArea.name}(이)가 잠금 해제되었습니다!`;
-                            }
-                            renderAreas();
-                            updateFlyTabState(); // Update Fly tab state after area unlock
-                            updateTownTabName(); // Update Town tab name after area unlock
-                            renderFlyLocations(); // Update fly locations after area unlock
-                        }
-                    }
-                }
-                addLogMessage(logMsg, area);
-                updateMoneyDisplay();
-            } else {
-                const damage = Math.floor(pokemon.maxHp * (Math.random() * 0.3 + 0.3));
-                pokemon.currentHp = Math.max(0, pokemon.currentHp - damage);
-                addLogMessage(`전투 패배... ${damage}의 데미지를 입었다. (HP: ${pokemon.currentHp}/${pokemon.maxHp})`, area);
-                if (pokemon.currentHp === 0) {
-                    pokemon.statusCondition = '기절'; // Set status condition to fainted
-                    addLogMessage(`${allPokemonData[pokemon.id].name}(이)가 쓰러져 모험을 중단합니다.`, area);
-                    stopAdventure(area.id); // Stop the adventure interval
-                    // Do NOT call returnPokemon here, adventure screen remains open
-                }
-            }
-            area.opponent = null;
-            renderAdventureScreen(area);
-        }, 1500);
-    }
-
-    function stopAdventure(areaId) {
-        if (state.adventure.progressIntervals[areaId]) {
-            clearInterval(state.adventure.progressIntervals[areaId]);
-            delete state.adventure.progressIntervals[areaId];
-        }
-    }
-
-    function returnPokemon(areaId, isFainted = false) {
-        const area = state.adventure.areas.find(a => a.id === areaId);
-        if (!area) return;
-        const pokemon = state.player.pokemon.find(p => p.id === area.adventuringPokemonId);
-        if (pokemon) {
-            pokemon.status = 'idle'; // Always set to idle after returning
-            // statusCondition '기절' is set in startBattle if fainted
-        }
-        // stopAdventure is now called in startBattle if fainted, or implicitly when player returns
-        area.adventuringPokemonId = null;
-        area.adventureState = 'road';
-        area.trainersDefeated = 0;
-        hideAdventureScreen();
-        renderAreas();
-        renderMyPokemonGrid();
-    }
-
-    // --- 모험 화면 ---
-    function showAdventureScreen(areaId) {
-        const area = state.adventure.areas.find(a => a.id === areaId);
-        if (!area) return;
-        adventureScreen.dataset.currentAreaId = areaId;
-        renderAdventureScreen(area); // No timestamp needed
-        adventureScreen.style.display = 'flex';
-    }
-
-    function hideAdventureScreen() {
-        adventureScreen.style.display = 'none';
-    }
-
-    function renderAdventureScreen(area) {
-        const pokemon = state.player.pokemon.find(p => p.id === area.adventuringPokemonId);
-        if (!pokemon) return;
-
-        const pokemonData = allPokemonData[pokemon.id];
-        const hpPercent = (pokemon.currentHp / pokemon.maxHp) * 100;
-
-        advMyPokemon.innerHTML = `
-            <img src="${pokemonData.img}" style="transform: scaleX(-1);">
-            <div class="pokemon-info-box">
-                <p>${pokemonData.name} (${pokemonData.gender === 'male' ? '♂' : '♀'}) Lv.${pokemon.level}</p>
-                <div class="hp-bar-container">
-                    <div class="hp-bar-fill" style="width: ${hpPercent}%;"></div>
-                </div>
-                <p class="hp-text">${pokemon.currentHp} / ${pokemon.maxHp}</p>
-            </div>
-        `;
-
-        const hpBarFill = advMyPokemon.querySelector('.hp-bar-fill');
-        hpBarFill.classList.remove('hp-bar-yellow', 'hp-bar-red');
-        if (hpPercent <= 20) {
-            hpBarFill.classList.add('hp-bar-red');
-        } else if (hpPercent <= 50) {
-            hpBarFill.classList.add('hp-bar-yellow');
-        }
-
-        if (area.opponent) {
-            const opponentData = allPokemonData[area.opponent.id];
-            const opponentHpPercent = (area.opponent.currentHp / area.opponent.maxHp) * 100;
-            advOpponent.innerHTML = `
-                <img src="${opponentData.img}">
-                <div class="pokemon-info-box">
-                    <p>${opponentData.name} Lv.${area.opponent.level}</p>
-                    <div class="hp-bar-container">
-                        <div class="hp-bar-fill" style="width: ${opponentHpPercent}%;"></div>
-                    </div>
-                    <p class="hp-text">${area.opponent.currentHp} / ${area.opponent.maxHp}</p>
-                </div>
-            `;
-        } else {
-            advOpponent.innerHTML = '';
-        }
-
-        logOutput.innerHTML = '';
-        // Display only the last 10 log entries
-        const recentLogs = area.log.slice(-10);
-        recentLogs.forEach(entry => {
-            const p = document.createElement('p');
-            p.textContent = entry.message;
-            logOutput.appendChild(p);
-        });
-        logOutput.scrollTop = logOutput.scrollHeight;
-    }
-
-    advReturnBtn.addEventListener('click', () => {
-        const areaId = adventureScreen.dataset.currentAreaId;
-        if (areaId) returnPokemon(areaId);
-    });
-    advCloseBtn.addEventListener('click', hideAdventureScreen);
-
-    function addLogMessage(message, area) {
-        const now = new Date();
-        const fullMessage = `[${now.toLocaleTimeString()}] ${message}`;
-        area.log.push({ timestamp: now, message: fullMessage });
-        if (area.log.length > 200) area.log.shift();
-    }
-
     // --- 게임 시작점 ---
-    function main() {
-        tutorialOverlay.style.display = 'flex';
-        showTutorialScreen('start-screen');
-    }
 
+    // '공중날기' 탭의 활성화 상태를 업데이트합니다.
     function updateFlyTabState() {
+        // 특정 조건을 만족하면(예: '2번 도로' 클리어) 공중날기 탭을 활성화합니다.
         const route2 = state.adventure.areas.find(area => area.id === 'route-2');
         if (route2 && route2.unlocked) {
             flyTabBtn.disabled = false;
@@ -1059,18 +953,6 @@ ${area.name}의 모든 트레이너를 이겼습니다!`;
             flyTabBtn.disabled = true;
             flyTabBtn.textContent = '공중날기 [잠금]';
         }
-    }
-
-    function updateTownTabName() {
-        // Find the last unlocked town
-        const unlockedTowns = state.adventure.areas.filter(area => area.unlocked && area.type === 'town');
-        let currentTownName = '마을'; // Default to '마을'
-
-        if (unlockedTowns.length > 0) {
-            // Get the name of the last unlocked town
-            currentTownName = unlockedTowns[unlockedTowns.length - 1].name;
-        }
-        townTabTownBtn.textContent = currentTownName;
     }
 
     function renderFlyLocations() {
@@ -1092,10 +974,25 @@ ${area.name}의 모든 트레이너를 이겼습니다!`;
                 <h3>${town.name}</h3>
                 <p class="small-text">잠금 해제: 포켓몬센터, 프렌들리숍</p>
             `;
-            // Add event listener for flying to this town later if needed
             flyLocationsGrid.appendChild(card);
         });
     }
+
+    // 공중날기 이벤트 리스너
+    document.getElementById('fly-locations-grid').addEventListener('click', (e) => {
+        const card = e.target.closest('.fly-location-card');
+        if (card && card.classList.contains('unlocked')) {
+            const townId = card.dataset.townId;
+            if (townId) {
+                state.player.currentLocationId = townId;
+                const townData = state.adventure.areas.find(t => t.id === townId);
+                alert(`공중날기를 사용해서 ${townData.name}(으)로 이동했습니다.`);
+                renderCurrentTown();
+                switchTownSubView('town-sub-view'); // 마을 시설 뷰로 전환
+            }
+        }
+    });
+
 
     main(); // Call the main function to start the game
 });

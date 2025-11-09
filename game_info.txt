@@ -1,3 +1,4 @@
+--- 2025-11-08 작성
 # PokeIdle: 포켓몬 방치형 웹게임
 
 ## 게임 소개
@@ -59,3 +60,66 @@
 - 각 탭별 화면 및 기능 점진적 구현 가능
 - index.html, style.css, script.js 파일 구조를 기반으로 기능 추가
 - 향후 자동 전투, 알 부화, 마을 성장 기능 구현 시 기존 구조와 호환되도록 작성
+
+
+  다음은 "PokeIdle" 게임의 개발 진행 상황 및 주요 정보 요약입니다. 내일 새로운 Gemini CLI 인스턴스로 개발을
+  계속하는 데 도움이 될 것입니다.
+
+  ---
+2025-11-09 작성
+
+  프로젝트 이름: PokeIdle
+  프로젝트 루트: C:\Users\ball7\Documents\PokeIdle\
+  현재 상태: 게임이 작동하며, npm start를 통해 로컬에서 실행할 수 있고, GitHub Pages에 배포되어 있습니다.
+
+  구현된 주요 변경 사항:
+
+   1. 마을/모험 지역 데이터 분리:
+       * game_data.js를 생성하여 adventureAreasData(마을 및 경로를 정의하는 객체 배열)를 저장했습니다.
+       * 각 지역 객체에는 이제 type 속성('town' 또는 'route')이 있습니다.
+       * route-1의 unlocks 속성은 마을과 경로를 모두 잠금 해제하도록 { town: 'viridian-city', area: 'route-22' }
+         객체로 변경되었습니다.
+       * script.js는 이제 adventureAreasData를 가져오고 상태 초기화에 깊은
+         복사(JSON.parse(JSON.stringify(adventureAreasData)))를 사용하여 새 게임 및 로드된 게임에 대해 깨끗한
+         상태를 보장합니다.
+
+   2. 마을/모험 지역에 대한 UI/로직 업데이트:
+       * script.js의 updateTownTabName()은 이제 마지막으로 잠금 해제된 town 유형 지역의 이름을 올바르게 식별하고
+         표시합니다.
+       * script.js의 renderAreas()는 이제 모험 목록에 route 유형 지역만 표시합니다.
+       * renderFlyLocations() 함수는 "공중날기" (Fly) 탭에 잠금 해제된 town 유형 지역을 동적으로 표시하도록
+         script.js에 구현되었습니다.
+       * index.html의 fly-locations-grid는 하드코딩된 마을 항목이 제거되었습니다.
+       * startBattle() 함수의 잠금 해제 로직은 새로운 unlocks 객체 구조를 처리하도록 업데이트되어 경로가
+         클리어될 때 마을과 경로를 동시에 올바르게 잠금 해제합니다.
+
+   3. 튜토리얼 화면 조정:
+       * index.html의 튜토리얼 대화 화면에서 포켓몬 스프라이트(tutorial-pokemon-sprite)를 제거했습니다.
+       * style.css에서 오박사 이미지(character-sprite)를 조정했습니다.
+           * 가로 중앙에 배치했습니다(left: 50%; transform: translateX(-50%);).
+           * 크기를 width: 300px; height: auto;(원래 200px 너비의 150%)로 늘렸습니다.
+           * #character-sprite에서 max-height 속성을 제거하여 전체 크기 조정을 허용했습니다.
+
+   4. 개발 워크플로 개선:
+       * 캐싱이 비활성화된 로컬 웹 서버를 쉽게 실행할 수 있도록 npm start 스크립트(http-server -c-1)로
+         package.json을 구성했습니다.
+       * index.html을 수정하여 script.js 및 game_data.js를 JavaScript 모듈(type="module")로 로드했습니다.
+       * PowerShell 실행 정책을 RemoteSigned로 설정하여 http-server에 대한 UnauthorizedAccess 오류를
+         해결했습니다.
+
+   5. 배포:
+       * 게임은 GitHub Pages에서 성공적으로 배포되었으며 다음을 통해 액세스할 수 있습니다:
+         https://ball7847.github.io/PokeIdle/
+
+  내일 개발을 계속하려면:
+
+   1. 로컬 개발 서버 시작:
+       * 터미널(PowerShell 또는 명령 프롬프트)을 엽니다.
+       * 프로젝트 디렉토리로 이동합니다: cd C:\Users\ball7\Documents\PokeIdle\
+       * 실행: npm start
+       * 이 터미널 창을 열어 둡니다.
+       * 브라우저를 http://localhost:8080/index.html로 엽니다.
+   2. 브라우저 개발자 도구(F12)를 열고 "네트워크" 탭으로 이동합니다. "캐시 비활성화"가 선택되어 있는지
+      확인합니다.
+   3. 그런 다음 HTML, CSS 또는 JavaScript 파일을 변경할 수 있습니다. 간단한 브라우저 새로 고침(F5)으로 최신 변경
+      사항이 적용됩니다.
